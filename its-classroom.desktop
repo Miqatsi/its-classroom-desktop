@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=ITS Classroom
+GenericName=Klien Moodle ITS
+Comment=ITS Classroom di desktop: kursus, deadline, quiz, dan bank soal
+Exec=/home/qims/Projects/its-classroom/its-classroom
+Path=/home/qims/Projects/its-classroom
+Icon=/home/qims/Projects/its-classroom/assets/icon.png
+Terminal=false
+Categories=Education;Network;
+Keywords=its;classroom;moodle;kuliah;quiz;
+StartupWMClass=its-classroom
+StartupNotify=true
