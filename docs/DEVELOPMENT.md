@@ -22,6 +22,35 @@ cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31
 cp target/x86_64-unknown-linux-gnu/release/its-classroom ./its-classroom
 ```
 
+### Cross-compile Windows dari Linux
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+cargo zigbuild --release --target x86_64-pc-windows-gnu
+```
+
+macOS tidak bisa di-cross-compile dari Linux karena butuh SDK Apple. Build macOS dibuat oleh GitHub Actions.
+
+## Membuat rilis
+
+1. Naikkan `version` di `Cargo.toml` dan tambahkan bagian baru di `CHANGELOG.md`.
+2. Commit, lalu buat dan push tag:
+   ```bash
+   git tag v0.2.0
+   git push origin main v0.2.0
+   ```
+3. Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) mem-build Linux (glibc 2.31), Windows, dan macOS universal (Intel + Apple Silicon), lalu membuat GitHub Release berisi arsip dan `SHA256SUMS.txt`.
+
+Membungkus secara lokal (hasilnya di `dist/`):
+
+```bash
+packaging/package.sh linux   target/x86_64-unknown-linux-gnu/release/its-classroom
+packaging/package.sh windows target/x86_64-pc-windows-gnu/release/its-classroom.exe
+packaging/package.sh macos   its-classroom-universal      # hanya di macOS
+```
+
+Build Windows dan macOS belum ditandatangani. macOS memakai tanda tangan ad-hoc, jadi pengguna perlu klik kanan lalu **Open** saat pertama kali membuka.
+
 ## Tes
 
 Tes unit (parser quiz, review, label, find, dan lain-lain) jalan tanpa jaringan:
@@ -68,9 +97,8 @@ Perintah ini mencetak hasil login, daftar kursus, deadline, dan isi satu kursus.
 
 ## Git
 
-- `main`: versi stabil.
-- `redesign-ui`: desain ulang UI/UX beserta fitur-fitur setelahnya.
-- `its-classroom-stable`: binary versi `main` (diabaikan git), sebagai cadangan.
+- `main`: versi utama, di-push ke `github.com/Miqatsi/its-classroom`.
+- Rilis ditandai dengan tag `vX.Y.Z`.
 
 Binary hasil build (`/its-classroom`, `*.gz`, `/target`) ada di `.gitignore`.
 

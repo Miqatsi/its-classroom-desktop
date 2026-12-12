@@ -59,13 +59,40 @@ Semua kursus, deadline, quiz, dan materi ada dalam satu aplikasi yang ringan, pl
 
 ## Instalasi
 
-### Binary siap pakai (Linux x86_64)
+Unduh file untuk sistemmu dari halaman [Releases](https://github.com/Miqatsi/its-classroom/releases).
 
-Binary `its-classroom` di folder ini sudah di-build untuk glibc 2.31 ke atas, jadi bisa langsung dijalankan di Arch, Ubuntu 20.04+, Fedora, dan sejenisnya.
+| Sistem | File | Cara pasang |
+|---|---|---|
+| **Linux** x86_64 (glibc 2.31+, Arch/Ubuntu 20.04+/Fedora) | `its-classroom-<versi>-linux-x86_64.tar.gz` | Ekstrak, lalu `./install.sh` |
+| **Windows** 10/11 x64 | `its-classroom-<versi>-windows-x86_64.zip` | Ekstrak, lalu jalankan `ITS Classroom.exe` |
+| **macOS** 11+ (Intel & Apple Silicon) | `its-classroom-<versi>-macos-universal.dmg` | Buka, lalu seret *ITS Classroom* ke *Applications* |
+
+### Linux
 
 ```bash
-cd ~/Projects/its-classroom
-./its-classroom
+tar xzf its-classroom-*-linux-x86_64.tar.gz
+cd its-classroom-*-linux-x86_64
+./install.sh            # hapus lagi: ./install.sh --uninstall
+```
+
+`install.sh` memasang binary ke `~/.local/bin`, ikon, dan entri menu aplikasi tanpa `sudo`. Window-nya memakai app_id `its-classroom`, jadi di Hyprland bisa dipakai di window rule, misalnya `windowrulev2 = float, class:^(its-classroom)$`.
+
+Kalau menjalankan langsung dari folder proyek, file [`its-classroom.desktop`](its-classroom.desktop) di root repo sudah menunjuk ke `~/Projects/its-classroom`:
+
+```bash
+ln -sf ~/Projects/its-classroom/its-classroom.desktop ~/.local/share/applications/
+```
+
+### Windows
+
+Aplikasi ini belum ditandatangani, jadi Windows SmartScreen mungkin menampilkan peringatan *"Windows protected your PC"*. Klik **More info → Run anyway**.
+
+### macOS
+
+Aplikasi ini belum dinotarisasi Apple. Pertama kali dibuka, klik kanan *ITS Classroom* lalu pilih **Open**, kemudian **Open** lagi. Kalau macOS menyebut aplikasinya "rusak", jalankan:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/ITS Classroom.app"
 ```
 
 ### Build sendiri
@@ -77,20 +104,7 @@ cargo build --release
 ./target/release/its-classroom
 ```
 
-Di Arch, paket sistem yang dibutuhkan biasanya sudah ada (`libxkbcommon`, `wayland`, `libx11`, `mesa` / `vulkan`). Lihat [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) untuk build portable dan cara menjalankan tes.
-
-### Menu aplikasi (.desktop)
-
-File [`its-classroom.desktop`](its-classroom.desktop) sudah disiapkan. Pasang dengan:
-
-```bash
-ln -sf ~/Projects/its-classroom/its-classroom.desktop ~/.local/share/applications/
-update-desktop-database ~/.local/share/applications 2>/dev/null
-```
-
-ITS Classroom akan muncul di launcher (rofi, KDE, GNOME, dan sebagainya) dengan ikonnya sendiri. Window-nya memakai app_id `its-classroom`, jadi di Hyprland bisa dipakai di window rule, misalnya `windowrulev2 = float, class:^(its-classroom)$`.
-
-Kalau folder proyeknya dipindah, ubah `Exec`, `Path`, dan `Icon` di file `.desktop`.
+Di Arch, paket sistem yang dibutuhkan biasanya sudah ada (`libxkbcommon`, `wayland`, `libx11`, `mesa` / `vulkan`). Lihat [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) untuk build portable, cross-compile Windows, membuat rilis, dan menjalankan tes.
 
 ## Login
 
@@ -152,6 +166,8 @@ Buka dengan ikon ⚙ atau `Ctrl+,`. Semua perubahan tersimpan otomatis.
 | Daftar file yang sudah diunduh | `~/.local/share/its-classroom/sync_manifest.json` |
 | Pengingat yang sudah dikirim | `~/.local/share/its-classroom/notified.json` |
 | File materi | `~/Downloads/ITS-Classroom/` (bisa diubah) |
+
+Path di atas untuk Linux. Di **Windows**, konfigurasi dan data ada di `%APPDATA%\its-classroom\`. Di **macOS**, keduanya ada di `~/Library/Application Support/its-classroom/`. File materi selalu masuk ke folder *Downloads*/`ITS-Classroom`.
 
 Untuk menghapus semua data lokal, tutup aplikasi lalu hapus `~/.config/its-classroom` dan `~/.local/share/its-classroom`.
 

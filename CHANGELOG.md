@@ -2,7 +2,7 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [Belum dirilis], branch `redesign-ui`
+## [0.2.0] - 2026-12-13
 
 ### Ditambahkan
 - Desain ulang total: design system baru (font Inter, ikon Lucide, token warna gelap/terang), sidebar yang bisa diciutkan, topbar dengan back/forward, notifikasi toast.
@@ -18,6 +18,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 - Isi **folder** tampil langsung di halaman kursus, dengan tombol "Unduh semua (zip)".
 - **Download otomatis** file materi baru di latar belakang (default setiap 1 jam, bisa diatur).
 - Ikon aplikasi, app_id `its-classroom`, dan file `its-classroom.desktop`.
+- Rilis untuk Linux (tar.gz + `install.sh`), Windows (zip), dan macOS (universal .dmg), dibuat otomatis oleh GitHub Actions saat tag `v*` di-push.
 - Dokumentasi: README, ARCHITECTURE, DEVELOPMENT, SECURITY, dan mock server `tools/mock_moodle.py`.
 
 ### Diubah
@@ -32,7 +33,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 ### Keamanan
 - Request yang membawa cookie sekarang ditolak kalau alamatnya bukan host ITS Classroom.
 
-## [0.1.0] - 2026-12-12, branch `main`
+## [0.1.0] - 2026-12-12
 
 ### Ditambahkan
 - Login dengan `MoodleSession`, dashboard deadline, daftar dan isi kursus.
