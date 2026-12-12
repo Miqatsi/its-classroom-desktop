@@ -486,55 +486,77 @@ impl App {
         let k = th::tokens(ctx.global_style().visuals.dark_mode);
         let now = self.now;
         let mut close: Vec<u64> = vec![];
-        let ttl = |t: &super::Toast| if matches!(t.tone, Tone::Danger) { 9.0 } else { 5.0 };
-        egui::Area::new(egui::Id::new("toasts")).anchor(Align2::RIGHT_BOTTOM, egui::vec2(-20.0, -20.0)).order(egui::Order::Foreground).show(ctx, |ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-                for t in self.toasts.iter().rev() {
-                    let age = (now - t.born) as f32;
+        let ttl = |t: &super::Toast| match t.tone {
+            Tone::Danger => 8.0,
+            Tone::Success | Tone::Info | Tone::Neutral => 3.5,
+            Tone::Warning => 5.0,
+        };
+        // compact stack at the bottom centre: away from the action buttons on the right,
+        // and the area only takes the size of the toasts themselves
+        let hovered_any = self.toast_hover;
+        let mut hover_now = false;
+        let shown: Vec<super::Toast> = self.toasts.iter().rev().take(3).rev().cloned().collect();
+        egui::Area::new(egui::Id::new("toasts"))
+            .anchor(Align2::CENTER_BOTTOM, egui::vec2(0.0, -18.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                for t in &shown {
+                    // keep toasts alive while the pointer is on them
+                    let age = if hovered_any { 0.5 } else { (now - t.born) as f32 };
                     let life = ttl(t);
-                    let fade_in = (age / 0.18).clamp(0.0, 1.0);
-                    let fade_out = ((life - age) / 0.3).clamp(0.0, 1.0);
-                    let a = fade_in.min(fade_out);
                     if age > life {
                         close.push(t.id);
                         continue;
                     }
+                    let a = (age / 0.15).clamp(0.0, 1.0).min(((life - age) / 0.3).clamp(0.0, 1.0));
                     let (c, icon) = th::tone_color(&k, t.tone);
                     let resp = egui::Frame::new()
-                        .fill(k.surface)
+                        .fill(k.surface2)
                         .stroke(Stroke::new(1.0, k.border2))
-                        .corner_radius(CornerRadius::same(th::R_LG))
-                        .inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 12 })
-                        .shadow(egui::Shadow { offset: [0, 10], blur: 30, spread: 0, color: alpha(Color32::BLACK, if k.dark { 0.5 } else { 0.14 }) })
+                        .corner_radius(CornerRadius::same(th::R_MD))
+                        .inner_margin(Margin { left: 12, right: 6, top: 8, bottom: 8 })
+                        .shadow(egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: alpha(Color32::BLACK, if k.dark { 0.45 } else { 0.12 }) })
                         .multiply_with_opacity(a)
                         .show(ui, |ui| {
-                            ui.set_width(330.0);
-                            ui.horizontal_top(|ui| {
-                                th::icon_tile(ui, icon, c, 30.0);
+                            ui.set_max_width(420.0);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                ui.label(RichText::new(icon).size(16.0).color(alpha(c, a)));
                                 ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.set_width(250.0);
-                                    ui.label(RichText::new(&t.title).w(600.0).color(alpha(k.text, a)));
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    ui.label(RichText::new(&t.title).size(13.0).w(600.0).color(alpha(k.text, a)));
                                     if !t.body.is_empty() {
-                                        ui.add(egui::Label::new(RichText::new(&t.body).size(12.5).color(alpha(k.text2, a))).wrap());
-                                    }
-                                    if let Some(p) = &t.open {
-                                        if ui.add(egui::Label::new(RichText::new(format!("{}  Buka folder", ic::FOLDER_OPEN)).size(12.5).color(k.accent_text)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                            let _ = open::that_detached(p);
-                                        }
+                                        ui.add(egui::Label::new(RichText::new(&t.body).size(12.0).color(alpha(k.text2, a))).wrap());
                                     }
                                 });
-                                if th::icon_btn_sized(ui, ic::X, "", 22.0, false).clicked() {
+                                if let Some(p) = &t.open {
+                                    if th::btn(Some(ic::FOLDER_OPEN), "Buka").small().ghost().show(ui).clicked() {
+                                        let _ = open::that_detached(p);
+                                    }
+                                }
+                                if th::icon_btn_sized(ui, ic::X, "Tutup", 22.0, false).clicked() {
                                     close.push(t.id);
                                 }
                             });
                         });
-                    // pause on hover
-                    let _ = resp;
+                    if resp.response.contains_pointer() {
+                        hover_now = true;
+                    }
                 }
             });
-        });
+        if hovered_any && !hover_now {
+            // restart the clock when the pointer leaves
+            for t in self.toasts.iter_mut() {
+                t.born = now - 0.5;
+            }
+        }
+        self.toast_hover = hover_now;
+        // older toasts beyond the 3 shown are dropped
+        if self.toasts.len() > 3 {
+            let keep: Vec<u64> = shown.iter().map(|t| t.id).collect();
+            self.toasts.retain(|t| keep.contains(&t.id));
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
         self.toasts.retain(|t| !close.contains(&t.id));
     }

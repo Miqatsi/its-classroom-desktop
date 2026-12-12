@@ -157,6 +157,7 @@ pub struct App {
     // ---- shell state (redesign)
     future: Vec<View>,
     toasts: Vec<Toast>,
+    toast_hover: bool,
     toast_seq: u64,
     now: f64,
     palette_open: bool,
@@ -169,6 +170,7 @@ pub struct App {
 }
 
 /// Transient notification shown bottom-right.
+#[derive(Clone)]
 struct Toast {
     id: u64,
     tone: Tone,
@@ -283,6 +285,7 @@ impl App {
             zoom_applied: false,
             future: vec![],
             toasts: vec![],
+            toast_hover: false,
             toast_seq: 0,
             now: 0.0,
             palette_open: false,
@@ -770,7 +773,7 @@ impl App {
                     if !offline.is_empty() {
                         self.toast(Tone::Warning, "Tersimpan offline", format!("{} perubahan status akan dikirim otomatis saat online.", self.completion_queue.len()));
                     } else if !ok.is_empty() {
-                        self.toast(Tone::Success, "Tersinkron ke ITS Classroom", format!("{} status selesai diperbarui.", ok.len()));
+                        // success is already visible on the button itself: no toast
                     }
                 }
                 Msg::SyncProgress(t) => self.sync_status = Some(t),
