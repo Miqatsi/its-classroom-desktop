@@ -34,6 +34,7 @@ pub struct Prefs {
     pub show_nav: bool,
     pub confirm_finish: bool,
     pub notify: bool,
+    pub sidebar_collapsed: bool,
 }
 
 impl Default for Prefs {
@@ -50,6 +51,7 @@ impl Default for Prefs {
             show_nav: true,
             confirm_finish: true,
             notify: true,
+            sidebar_collapsed: false,
         }
     }
 }
