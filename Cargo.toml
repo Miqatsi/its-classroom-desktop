@@ -1,0 +1,24 @@
+[package]
+name = "its-classroom"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.46"
+dirs = "7.0.0"
+eframe = "0.38.0"
+ego-tree = "0.11.1"
+notify-rust = "4.19.0"
+open = "5.4.5"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", features = ["blocking", "json", "gzip", "form", "multipart"] }
+scraper = "0.29.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+urlencoding = "2.1.3"
+
+[profile.release]
+strip = true
+lto = "thin"
+opt-level = 3
