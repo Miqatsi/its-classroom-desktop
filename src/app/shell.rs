@@ -744,6 +744,15 @@ impl App {
                 if let Some(secs) = self.contents.get(&c.id) {
                     for s in secs {
                         for a in &s.items {
+                            if a.module == "label" {
+                                for (title, url) in crate::moodle::label_links(&a.body) {
+                                    if n < 30 && hit(&title) {
+                                        let (icon, color, _) = th::module_meta(k, "url");
+                                        out.push(PItem { group: "Materi & aktivitas", icon, color: Some(color), title, sub: format!("{} · {}", split_class(&c.fullname).0, s.title), act: Act::Open(url) });
+                                        n += 1;
+                                    }
+                                }
+                            }
                             if a.module != "label" && !a.url.is_empty() && hit(&a.name) {
                                 let (icon, color, _) = th::module_meta(k, &a.module);
                                 out.push(PItem { group: "Materi & aktivitas", icon, color: Some(color), title: a.name.clone(), sub: format!("{} · {}", split_class(&c.fullname).0, s.title), act: Act::Open(a.url.clone()) });

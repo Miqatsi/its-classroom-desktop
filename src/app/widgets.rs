@@ -329,3 +329,50 @@ pub fn split_section(title: &str) -> (Option<String>, String) {
     }
     (None, title.to_string())
 }
+
+/// Render label content (text with inline links). Returns the clicked URL.
+pub fn rich_lines(ui: &mut Ui, lines: &[crate::moodle::RichLine]) -> Option<String> {
+    use crate::moodle::LineKind;
+    let k = th::t(ui);
+    let mut clicked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 5.0;
+        for (i, line) in lines.iter().enumerate() {
+            if line.kind == LineKind::Heading && i > 0 {
+                ui.add_space(4.0);
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let size = if line.kind == LineKind::Heading { 15.0 } else { 14.0 };
+                if line.kind == LineKind::Bullet {
+                    ui.add_space(6.0 + 16.0 * line.depth as f32);
+                    ui.label(RichText::new(if line.depth == 0 { "•  " } else { "◦  " }).size(size).color(k.text3));
+                }
+                for s in &line.spans {
+                    let mut rt = RichText::new(&s.text).size(size);
+                    if s.bold || line.kind == LineKind::Heading {
+                        rt = rt.w(620.0);
+                    }
+                    match &s.url {
+                        Some(url) => {
+                            let r = ui.add(egui::Label::new(rt.color(k.accent_text)).sense(Sense::click()));
+                            let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(url.as_str());
+                            if r.hovered() {
+                                let y = r.rect.bottom() - 1.0;
+                                ui.painter().hline(r.rect.x_range(), y, Stroke::new(1.0, k.accent_text));
+                            }
+                            if r.clicked() {
+                                clicked = Some(url.clone());
+                            }
+                        }
+                        None => {
+                            let c = if line.kind == LineKind::Heading { k.text } else { k.text2 };
+                            ui.label(rt.color(c));
+                        }
+                    }
+                }
+            });
+        }
+    });
+    clicked
+}

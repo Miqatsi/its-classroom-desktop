@@ -143,6 +143,70 @@ pub struct Activity {
     pub module: String,
     pub url: String,
     pub completed: Option<bool>,
+    /// Inline content of a label (text and area) with its links.
+    pub body: Vec<RichLine>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Span {
+    pub text: String,
+    pub url: Option<String>,
+    pub bold: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineKind {
+    Para,
+    Bullet,
+    Heading,
+}
+
+#[derive(Debug, Clone)]
+pub struct RichLine {
+    pub kind: LineKind,
+    pub depth: u8,
+    pub spans: Vec<Span>,
+}
+
+/// Every link in a label with a readable title, e.g.
+/// ("Book Chapter — Computer Networks and The Internet", url).
+pub fn label_links(body: &[RichLine]) -> Vec<(String, String)> {
+    let mut out = vec![];
+    let mut topic = String::new();
+    for l in body {
+        let links: Vec<&Span> = l.spans.iter().filter(|s| s.url.is_some()).collect();
+        if l.kind != LineKind::Bullet {
+            // a heading/paragraph that is itself one link keeps the topic
+            if links.len() != 1 || l.spans.len() > 1 {
+                topic = l.text().trim().to_string();
+            }
+        }
+        // plain text in a bullet ("Bagaimana Internet Bekerja") adds detail
+        let rest: String = l.spans.iter().filter(|s| s.url.is_none()).map(|s| s.text.as_str()).collect::<String>();
+        let rest = rest.replace(['[', ']'], " ");
+        let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        for s in links {
+            let name = s.text.trim().trim_matches(|c| c == '[' || c == ']').trim().to_string();
+            let mut ctx: Vec<&str> = vec![];
+            if l.kind == LineKind::Bullet && !topic.is_empty() {
+                ctx.push(&topic);
+            } else if l.kind != LineKind::Bullet && !topic.is_empty() && topic != name && l.spans.len() > 1 {
+                ctx.push(&topic);
+            }
+            if !rest.is_empty() && l.kind == LineKind::Bullet {
+                ctx.push(&rest);
+            }
+            let title = if ctx.is_empty() { name } else { format!("{name} — {}", ctx.join(" · ")) };
+            out.push((title, s.url.clone().unwrap_or_default()));
+        }
+    }
+    out
+}
+
+impl RichLine {
+    pub fn text(&self) -> String {
+        self.spans.iter().map(|s| s.text.as_str()).collect()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -197,6 +261,200 @@ fn clean(s: &str) -> String {
 
 fn text_of(e: &ElementRef) -> String {
     clean(&e.text().collect::<String>())
+}
+
+fn label_content<'a>(act: &ElementRef<'a>) -> Option<ElementRef<'a>> {
+    [".contentwithoutlink", ".activity-altcontent", ".description-inner", ".no-overflow"]
+        .iter()
+        .find_map(|s| act.select(&sel(s)).next())
+}
+
+/// cmid → rich content for every label on a course page.
+pub fn label_bodies(doc: &Html, base: &str) -> std::collections::HashMap<i64, Vec<RichLine>> {
+    let id_re = Regex::new(r"module-(\d+)").unwrap();
+    let mut out = std::collections::HashMap::new();
+    for act in doc.select(&sel("li.modtype_folder")) {
+        let id = act
+            .value()
+            .attr("data-id")
+            .and_then(|s| s.parse().ok())
+            .or_else(|| act.value().attr("id").and_then(|i| id_re.captures(i)).and_then(|c| c[1].parse().ok()));
+        let Some(id) = id else { continue };
+        let lines = folder_files(&act, base);
+        if !lines.is_empty() {
+            out.insert(id, lines);
+        }
+    }
+    for act in doc.select(&sel("li.modtype_label, li.activity.label")) {
+        let id = act
+            .value()
+            .attr("data-id")
+            .and_then(|s| s.parse().ok())
+            .or_else(|| act.value().attr("id").and_then(|i| id_re.captures(i)).and_then(|c| c[1].parse().ok()));
+        let (Some(id), Some(c)) = (id, label_content(&act)) else { continue };
+        let lines = parse_rich(&c, base);
+        if !lines.is_empty() {
+            out.insert(id, lines);
+        }
+    }
+    out
+}
+
+/// Files listed inline for a folder shown on the course page.
+pub fn folder_files(act: &ElementRef, base: &str) -> Vec<RichLine> {
+    let mut seen = std::collections::HashSet::new();
+    act.select(&sel("a[href*='pluginfile.php']"))
+        .filter_map(|a| {
+            let href = a.value().attr("href")?;
+            let url = if href.starts_with("http") { href.to_string() } else { format!("{}/{}", base.trim_end_matches('/'), href.trim_start_matches('/')) };
+            if !seen.insert(url.clone()) {
+                return None;
+            }
+            let name = text_of(&a);
+            let name = if name.is_empty() {
+                let last = url.split('?').next().unwrap_or(&url).rsplit('/').next().unwrap_or("file").to_string();
+                urlencoding::decode(&last).map(|s| s.into_owned()).unwrap_or(last)
+            } else {
+                name
+            };
+            Some(RichLine { kind: LineKind::Bullet, depth: 0, spans: vec![Span { text: name, url: Some(url), bold: false }] })
+        })
+        .collect()
+}
+
+/// Flatten HTML into lines of text spans, keeping links, bullets and headings.
+pub fn parse_rich(root: &ElementRef, base: &str) -> Vec<RichLine> {
+    struct W<'b> {
+        base: &'b str,
+        lines: Vec<RichLine>,
+        cur: Vec<Span>,
+        kind: LineKind,
+        depth: u8,
+    }
+    impl W<'_> {
+        fn flush(&mut self) {
+            let mut spans: Vec<Span> = std::mem::take(&mut self.cur);
+            // merge, collapse whitespace, trim the ends
+            if let Some(f) = spans.first_mut() {
+                f.text = f.text.trim_start().to_string();
+            }
+            if let Some(l) = spans.last_mut() {
+                l.text = l.text.trim_end().to_string();
+            }
+            spans.retain(|s| !s.text.is_empty());
+            if !spans.is_empty() {
+                self.lines.push(RichLine { kind: self.kind, depth: self.depth, spans });
+            }
+            self.kind = LineKind::Para;
+        }
+        fn push(&mut self, text: &str, url: Option<String>, bold: bool) {
+            let mut t: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if text.starts_with(char::is_whitespace) && !t.is_empty() {
+                t.insert(0, ' ');
+            }
+            if text.ends_with(char::is_whitespace) && !t.is_empty() {
+                t.push(' ');
+            }
+            if t.is_empty() {
+                if text.chars().any(char::is_whitespace) {
+                    if let Some(l) = self.cur.last_mut() {
+                        if !l.text.ends_with(' ') {
+                            l.text.push(' ');
+                        }
+                    }
+                }
+                return;
+            }
+            if let Some(l) = self.cur.last_mut() {
+                if l.url == url && l.bold == bold && url.is_none() {
+                    if l.text.ends_with(' ') && t.starts_with(' ') {
+                        t.remove(0);
+                    }
+                    l.text.push_str(&t);
+                    return;
+                }
+            }
+            self.cur.push(Span { text: t, url, bold });
+        }
+        fn walk(&mut self, node: ego_tree::NodeRef<'_, scraper::Node>, bold: bool, list_depth: u8) {
+            for child in node.children() {
+                match child.value() {
+                    scraper::Node::Text(t) => self.push(t, None, bold),
+                    scraper::Node::Element(e) => {
+                        let class = e.attr("class").unwrap_or("");
+                        if class.contains("sr-only") || class.contains("accesshide") || class.contains("visually-hidden") {
+                            continue;
+                        }
+                        let name = e.name();
+                        match name {
+                            "script" | "style" | "noscript" => {}
+                            "br" => self.flush(),
+                            "a" => {
+                                let el = ElementRef::wrap(child).unwrap();
+                                let text = clean(&el.text().collect::<String>());
+                                let href = e.attr("href").unwrap_or("");
+                                let url = if href.is_empty() || href.starts_with('#') || href.starts_with("javascript:") {
+                                    None
+                                } else if href.starts_with("http") {
+                                    Some(href.to_string())
+                                } else {
+                                    Some(format!("{}/{}", self.base.trim_end_matches('/'), href.trim_start_matches('/')))
+                                };
+                                let text = if text.is_empty() {
+                                    e.attr("title").map(str::to_string).unwrap_or_default()
+                                } else {
+                                    text
+                                };
+                                if !text.is_empty() {
+                                    self.cur.push(Span { text, url, bold });
+                                }
+                            }
+                            "img" => {
+                                if let Some(alt) = e.attr("alt").filter(|a| !a.trim().is_empty()) {
+                                    self.push(&format!("[{}]", alt.trim()), None, bold);
+                                }
+                            }
+                            "strong" | "b" => self.walk(child, true, list_depth),
+                            "ul" | "ol" => {
+                                self.flush();
+                                self.walk(child, bold, list_depth + 1);
+                                self.flush();
+                            }
+                            "li" => {
+                                self.flush();
+                                self.kind = LineKind::Bullet;
+                                self.depth = list_depth.saturating_sub(1);
+                                self.walk(child, bold, list_depth);
+                                self.flush();
+                                self.depth = 0;
+                            }
+                            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                                self.flush();
+                                self.kind = LineKind::Heading;
+                                self.walk(child, true, list_depth);
+                                self.flush();
+                            }
+                            "p" | "div" | "tr" | "table" | "blockquote" | "pre" | "section" | "figure" | "hr" => {
+                                self.flush();
+                                self.walk(child, bold, list_depth);
+                                self.flush();
+                            }
+                            "td" | "th" => {
+                                self.walk(child, bold, list_depth);
+                                self.push("  ", None, bold);
+                            }
+                            _ => self.walk(child, bold, list_depth),
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut w = W { base, lines: vec![], cur: vec![], kind: LineKind::Para, depth: 0 };
+    w.walk(**root, false, 0);
+    w.flush();
+    w.lines
 }
 
 fn sanitize_filename(name: &str) -> String {
@@ -430,6 +688,7 @@ impl Moodle {
                     .get("completionstate")
                     .and_then(|v| v.as_i64())
                     .map(|s| s > 0),
+                body: vec![],
             })
         };
         let mut sections: Vec<(i64, Section)> = vec![];
@@ -453,7 +712,25 @@ impl Moodle {
             ));
         }
         sections.sort_by_key(|(n, _)| *n);
-        Ok(sections.into_iter().map(|(_, s)| s).collect())
+        let mut sections: Vec<Section> = sections.into_iter().map(|(_, s)| s).collect();
+        // The state JSON only has a label's (truncated) name, not its content:
+        // read the course page once to get the label HTML with its links.
+        for a in sections.iter_mut().flat_map(|s| s.items.iter_mut()) {
+            if a.url.is_empty() && a.module != "label" && a.id > 0 {
+                a.url = format!("{}/mod/{}/view.php?id={}", self.base.trim_end_matches('/'), a.module, a.id);
+            }
+        }
+        if sections.iter().flat_map(|s| &s.items).any(|a| a.module == "label" || a.module == "folder") {
+            if let Ok((_, html)) = self.get_html(&format!("/course/view.php?id={course_id}")) {
+                let bodies = label_bodies(&Html::parse_document(&html), &self.base);
+                for a in sections.iter_mut().flat_map(|s| s.items.iter_mut()) {
+                    if let Some(b) = bodies.get(&a.id) {
+                        a.body = b.clone();
+                    }
+                }
+            }
+        }
+        Ok(sections)
     }
 
     fn course_contents_scrape(&self, course_id: i64) -> Result<Vec<Section>> {
@@ -500,7 +777,13 @@ impl Moodle {
                     .next()
                     .and_then(|b| b.value().attr("data-toggletype"))
                     .map(|t| t.contains("undo"));
-                items.push(Activity { id, name, module, url, completed });
+                let body = match module.as_str() {
+                    "label" => label_content(&act).map(|e| parse_rich(&e, &self.base)).unwrap_or_default(),
+                    "folder" => folder_files(&act, &self.base),
+                    _ => vec![],
+                };
+                let url = if url.is_empty() && module != "label" && id > 0 { format!("{}/mod/{module}/view.php?id={id}", self.base.trim_end_matches('/')) } else { url };
+                items.push(Activity { id, name, module, url, completed, body });
             }
             let current = sec.value().attr("class").unwrap_or("").split_whitespace().any(|c| c == "current");
             out.push(Section { title, summary, current, items });
@@ -882,4 +1165,30 @@ pub fn parse_page(url: &str, html: &str) -> Page {
         blocks.push(Block::Form { label, action, fields });
     }
     Page { title, url: url.to_string(), blocks }
+}
+
+#[cfg(test)]
+mod rich_tests {
+    use super::*;
+
+    #[test]
+    fn label_with_links() {
+        let html = r#"<ul><li class="activity label modtype_label" id="module-360988"><div class="contentwithoutlink "><div class="no-overflow"><p><a href="https://docs.google.com/x">Ketentuan</a><br><br><a href="http://svr/A/">Rekap Pengumpulan Catatan</a></p>
+<p>Computer Networks and The Internet</p>
+<ul><li>[<a href="https://d/a">SLIDE</a>] [<a href="https://d/b">Book Chapter</a>]</li>
+<li>[<a href="https://v">Video</a>][<a href="https://s1">Sup 1</a>] Bagaimana Internet Bekerja</li></ul>
+<p></p><p>The <a class="autolink" href="/mod/resource/view.php?id=1">Network Layer</a></p></div></div></li></ul>"#;
+        let doc = Html::parse_document(html);
+        let b = label_bodies(&doc, "https://classroom.its.ac.id");
+        let lines = &b[&360988];
+        let texts: Vec<String> = lines.iter().map(|l| l.text()).collect();
+        assert_eq!(texts, vec!["Ketentuan", "Rekap Pengumpulan Catatan", "Computer Networks and The Internet", "[SLIDE] [Book Chapter]", "[Video][Sup 1] Bagaimana Internet Bekerja", "The Network Layer"]);
+        assert_eq!(lines[3].kind, LineKind::Bullet);
+        assert_eq!(lines[3].spans[1].url.as_deref(), Some("https://d/a"));
+        assert_eq!(lines[5].spans[1].url.as_deref(), Some("https://classroom.its.ac.id/mod/resource/view.php?id=1"));
+        let titles: Vec<String> = label_links(lines).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(titles[0], "Ketentuan");
+        assert_eq!(titles[3], "Book Chapter — Computer Networks and The Internet");
+        assert_eq!(titles[5], "Sup 1 — Computer Networks and The Internet · Bagaimana Internet Bekerja");
+    }
 }

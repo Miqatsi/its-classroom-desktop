@@ -289,6 +289,17 @@ impl App {
                         if a.module != "label" && (hit(&a.name) || (hit(&format!("{} {}", s.title, a.name)))) {
                             acts.push((split_class(&c.fullname).0, s.title.clone(), a.clone()));
                         }
+                        if a.module == "label" {
+                            for (title, url) in crate::moodle::label_links(&a.body) {
+                                if hit(&title) || hit(&format!("{} {}", s.title, title)) {
+                                    let mut x = a.clone();
+                                    x.name = title;
+                                    x.module = "url".into();
+                                    x.url = url;
+                                    acts.push((split_class(&c.fullname).0, s.title.clone(), x));
+                                }
+                            }
+                        }
                     }
                 }
             }

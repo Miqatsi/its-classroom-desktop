@@ -130,6 +130,9 @@ pub struct App {
     sync_root: Option<PathBuf>,
     notified: HashSet<String>,
     last_refresh: Instant,
+    last_auto_sync: Option<Instant>,
+    sync_quiet: bool,
+    folder_closed: std::collections::HashSet<i64>,
     search: String,
     bank: Bank,
     bank_filter: String,
@@ -257,6 +260,9 @@ impl App {
             sync_root: None,
             notified: crate::store::load("notified.json"),
             last_refresh: Instant::now(),
+            last_auto_sync: None,
+            sync_quiet: false,
+            folder_closed: Default::default(),
             search: String::new(),
             bank: Bank::load(),
             bank_filter: String::new(),
@@ -452,6 +458,7 @@ impl App {
         let root = self.cfg.download_dir();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        self.sync_quiet = false;
         self.sync_status = Some("Memulai sync…".into());
         std::thread::spawn(move || {
             let tx2 = tx.clone();
@@ -541,6 +548,13 @@ impl App {
     }
 
     fn open_url(&mut self, ctx: &egui::Context, url: String) {
+        // Links to other sites (Google Drive, SharePoint, ...) go to the browser:
+        // the Moodle session must never be sent anywhere else.
+        let host = self.cfg.base_url.trim_end_matches('/').to_string();
+        if url.starts_with("http") && !url.starts_with(&format!("{host}/")) {
+            let _ = open::that_detached(&url);
+            return;
+        }
         let Some(m) = self.moodle.clone() else { return };
         let dir = self.cfg.download_dir();
         self.spawn(ctx, "Membuka…", move || Msg::Opened(m.open(&url, &dir).map_err(|e| format!("{e:#}"))));
@@ -763,6 +777,20 @@ impl App {
                 Msg::SyncDone(t, root) => {
                     let ok = t.starts_with('✔');
                     let body = t.trim_start_matches(['✔', '⚠', ' ']).to_string();
+                    let quiet = std::mem::take(&mut self.sync_quiet);
+                    let n_new: usize = body.split(": ").nth(1).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+                    if quiet {
+                        // automatic run: only speak up when something new arrived
+                        self.sync_status = Some(t);
+                        self.sync_root = root.clone();
+                        if ok && n_new > 0 {
+                            self.toast_with(Tone::Success, "File baru diunduh otomatis", format!("{n_new} file baru dari kursusmu sudah tersimpan offline."), root);
+                            if self.cfg.prefs.notify {
+                                let _ = notify_rust::Notification::new().summary("ITS Classroom").body(&format!("{n_new} file materi baru sudah diunduh otomatis.")).show();
+                            }
+                        }
+                        continue;
+                    }
                     self.toast_with(if ok { Tone::Success } else { Tone::Danger }, if ok { "Sync offline selesai" } else { "Sync gagal" }, body, root.clone());
                     self.sync_status = Some(t);
                     self.sync_root = root;
@@ -863,6 +891,16 @@ impl eframe::App for App {
             }
         }
         self.zoom_applied = true;
+        // automatic background download of new course files
+        if self.moodle.is_some() && self.cfg.prefs.auto_download && !self.courses.is_empty() && !self.sync_running() {
+            let every = (self.cfg.prefs.auto_download_hours.max(0.25) * 3600.0) as u64;
+            let due = self.last_auto_sync.map(|t| t.elapsed().as_secs() >= every).unwrap_or(true);
+            if due {
+                self.last_auto_sync = Some(Instant::now());
+                self.start_sync(ctx);
+                self.sync_quiet = true;
+            }
+        }
         // refresh deadlines every 10 minutes for desktop reminders
         if self.moodle.is_some() && self.last_refresh.elapsed().as_secs() >= 600 {
             self.last_refresh = Instant::now();

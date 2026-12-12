@@ -126,6 +126,22 @@ impl App {
                 }
             });
             sep(ui);
+            row(ui, "Download otomatis", "Unduh file materi baru di latar belakang, tanpa perlu menekan Sync.", |ui| {
+                if th::toggle(ui, &mut self.cfg.prefs.auto_download).changed() {
+                    self.cfg.save();
+                }
+            });
+            if self.cfg.prefs.auto_download {
+                sep(ui);
+                row(ui, "Cek file baru setiap", "File yang sudah ada tidak diunduh ulang.", |ui| {
+                    let mut idx = [0.5f32, 1.0, 3.0, 6.0, 24.0].iter().position(|h| (*h - self.cfg.prefs.auto_download_hours).abs() < 0.01).unwrap_or(1);
+                    if th::segmented(ui, &mut idx, &["30 mnt", "1 jam", "3 jam", "6 jam", "1 hari"]) {
+                        self.cfg.prefs.auto_download_hours = [0.5f32, 1.0, 3.0, 6.0, 24.0][idx];
+                        self.cfg.save();
+                    }
+                });
+            }
+            sep(ui);
             row(ui, "Data offline", "Bank soal, status materi baru, dan antrean sinkronisasi.", |ui| {
                 if let Some(d) = &data {
                     if th::icon_btn(ui, ic::FOLDER_OPEN, "Buka folder").clicked() {

@@ -35,6 +35,10 @@ pub struct Prefs {
     pub confirm_finish: bool,
     pub notify: bool,
     pub sidebar_collapsed: bool,
+    /// Download new course files in the background.
+    pub auto_download: bool,
+    /// Hours between automatic downloads.
+    pub auto_download_hours: f32,
 }
 
 impl Default for Prefs {
@@ -52,6 +56,8 @@ impl Default for Prefs {
             confirm_finish: true,
             notify: true,
             sidebar_collapsed: false,
+            auto_download: true,
+            auto_download_hours: 1.0,
         }
     }
 }

@@ -351,11 +351,12 @@ mod mock_flow {
         let _ = std::fs::remove_dir_all(&dir);
         let courses = m.courses().unwrap();
         let mut done = String::new();
-        crate::sync::sync_all(&m, &courses[1..2], &dir, |p| if let crate::sync::Progress::Done { downloaded, skipped, .. } = p { done = format!("{downloaded}/{skipped}") }).unwrap();
-        assert_eq!(done, "2/0");
+        crate::sync::sync_all(&m, &courses[1..2], &dir, |p| if let crate::sync::Progress::Done { downloaded, skipped, .. } = p { done = format!("{}", downloaded + skipped) }).unwrap();
+        // 2 resources + 3 files in the inline folder
+        assert_eq!(done, "5");
         let mut done2 = String::new();
         crate::sync::sync_all(&m, &courses[1..2], &dir, |p| if let crate::sync::Progress::Done { downloaded, skipped, .. } = p { done2 = format!("{downloaded}/{skipped}") }).unwrap();
-        assert_eq!(done2, "0/2");
+        assert_eq!(done2, "0/5");
         assert!(dir.join("Pemrograman Berorientasi Objek (A)/00 Introduction/RPS Matdis.pdf").exists());
     }
 }

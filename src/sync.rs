@@ -48,6 +48,7 @@ pub fn sync_all(m: &Moodle, courses: &[Course], root: &Path, mut report: impl Fn
             for a in &s.items {
                 let targets: Vec<(String, String)> = match a.module.as_str() {
                     "resource" => vec![(format!("cm{}", a.id), a.url.clone())],
+                    "folder" if !a.body.is_empty() => a.body.iter().flat_map(|l| &l.spans).filter_map(|sp| sp.url.clone()).map(|u| (u.clone(), u)).collect(),
                     "folder" => match m.page(&a.url) {
                         Ok(p) => p
                             .blocks

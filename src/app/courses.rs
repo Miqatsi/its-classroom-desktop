@@ -1,6 +1,6 @@
 //! Course overview (grid / list) and the course page (sections + activities).
 
-use super::widgets::{paint_banner, split_class, split_section};
+use super::widgets::{paint_banner, rich_lines, split_class, split_section};
 use super::{App, View, SORTS};
 use crate::icons as ic;
 use crate::moodle::{Activity, Classification, Course};
@@ -262,6 +262,9 @@ impl App {
         let mut new_sel: Option<Option<usize>> = None;
         let mut open: Option<Activity> = None;
         let mut toggle: Option<(i64, bool)> = None;
+        let mut link: Option<String> = None;
+        let mut fold_toggle: Option<i64> = None;
+        let mut dl_url: Option<String> = None;
         let avail_h = ui.available_height();
         let list_w = 296.0;
 
@@ -358,18 +361,35 @@ impl App {
                                         }
                                         first = false;
                                         if a.module == "label" {
-                                            egui::Frame::new().inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
-                                                ui.horizontal_top(|ui| {
-                                                    ui.label(RichText::new(ic::INFO).size(14.0).color(k.text3));
-                                                    ui.add(egui::Label::new(RichText::new(&a.name).color(k.text2)).wrap());
-                                                });
+                                            egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 12 }).show(ui, |ui| {
+                                                ui.set_width(ui.available_width());
+                                                if a.body.is_empty() {
+                                                    ui.horizontal_top(|ui| {
+                                                        ui.label(RichText::new(ic::INFO).size(14.0).color(k.text3));
+                                                        ui.add(egui::Label::new(RichText::new(&a.name).color(k.text2)).wrap());
+                                                    });
+                                                } else if let Some(url) = rich_lines(ui, &a.body) {
+                                                    link = Some(url);
+                                                }
                                             });
                                             continue;
                                         }
                                         let pending = self.completion_queue.iter().any(|(c, _)| *c == a.id);
                                         let (o, t) = activity_row(ui, &k, a, new_ids.contains(&a.id), pending);
-                                        if o {
+                                        let is_folder = a.module == "folder" && !a.body.is_empty();
+                                        if o && is_folder {
+                                            fold_toggle = Some(a.id);
+                                        } else if o {
                                             open = Some(a.clone());
+                                        }
+                                        if is_folder && !self.folder_closed.contains(&a.id) {
+                                            let (f, all) = folder_files_ui(ui, &k, a);
+                                            if let Some(u) = f {
+                                                link = Some(u);
+                                            }
+                                            if all {
+                                                dl_url = Some(format!("{}/mod/folder/download_folder.php?id={}", self.cfg.base_url.trim_end_matches('/'), a.id));
+                                            }
                                         }
                                         if let Some(d) = t {
                                             toggle = Some((a.id, d));
@@ -391,6 +411,17 @@ impl App {
         if let Some(a) = open {
             if !a.url.is_empty() {
                 self.open_url(&ctx, a.url);
+            }
+        }
+        if let Some(url) = link {
+            self.open_url(&ctx, url);
+        }
+        if let Some(url) = dl_url {
+            self.download(&ctx, url);
+        }
+        if let Some(fid) = fold_toggle {
+            if !self.folder_closed.remove(&fid) {
+                self.folder_closed.insert(fid);
             }
         }
     }
@@ -656,4 +687,58 @@ fn activity_row(ui: &mut Ui, k: &th::Tokens, a: &Activity, is_new: bool, pending
         }
     }
     (resp.clicked() && clickable && toggled.is_none() && !ext_clicked, toggled)
+}
+
+fn file_icon(name: &str, k: &th::Tokens) -> (&'static str, egui::Color32) {
+    let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "pdf" => (ic::FILE_TEXT, k.danger),
+        "ppt" | "pptx" | "key" => (ic::FILE_TEXT, k.warning),
+        "doc" | "docx" | "odt" | "txt" | "md" => (ic::FILE_TEXT, k.info),
+        "xls" | "xlsx" | "csv" => (ic::FILE_TEXT, k.success),
+        "zip" | "rar" | "7z" | "tar" | "gz" => (ic::FOLDER, k.purple),
+        "py" | "ipynb" | "c" | "cpp" | "java" | "js" | "rs" | "cs" | "html" => (ic::CODE, k.teal),
+        "mp4" | "mkv" | "webm" | "mov" => (ic::VIDEO, k.pink),
+        _ => (ic::FILE, k.text3),
+    }
+}
+
+/// Files of an inline folder. Returns (file to open, "download all" clicked).
+fn folder_files_ui(ui: &mut Ui, k: &th::Tokens, a: &Activity) -> (Option<String>, bool) {
+    let mut open = None;
+    let mut all = false;
+    let files: Vec<(&str, &str)> = a.body.iter().flat_map(|l| &l.spans).filter_map(|s| s.url.as_deref().map(|u| (s.text.as_str(), u))).collect();
+    egui::Frame::new().inner_margin(Margin { left: 64, right: 12, top: 0, bottom: 8 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (name, url) in &files {
+            let w = ui.available_width();
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 34.0), Sense::click());
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Buka file");
+            let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.1);
+            let p = ui.painter();
+            p.rect_filled(rect, CornerRadius::same(8), alpha(k.surface2, 0.5 + 0.5 * hov));
+            let (icon, color) = file_icon(name, k);
+            p.text(rect.left_center() + egui::vec2(12.0, 0.0), Align2::LEFT_CENTER, icon, FontId::proportional(15.0), color);
+            let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), FontId::proportional(13.0), k.text);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(w - 80.0);
+            let g = p.layout_job(job);
+            p.galley(rect.left_center() + egui::vec2(36.0, -g.size().y / 2.0), g, k.text);
+            p.text(rect.right_center() - egui::vec2(12.0, 0.0), Align2::RIGHT_CENTER, ic::FILE_DOWN, FontId::proportional(14.0), mix(k.text3, k.accent_text, hov));
+            if resp.clicked() {
+                open = Some(url.to_string());
+            }
+        }
+        if files.len() > 1 {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(th::small(format!("{} file", files.len())).color(k.text3));
+                ui.add_space(6.0);
+                if th::btn(Some(ic::HARD_DRIVE_DOWNLOAD), "Unduh semua (zip)").small().ghost().show(ui).clicked() {
+                    all = true;
+                }
+            });
+        }
+    });
+    (open, all)
 }
