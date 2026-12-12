@@ -561,19 +561,25 @@ impl Moodle {
     }
 
     pub fn get_html(&self, url: &str) -> Result<(String, String)> {
-        let resp = self.http.get(self.abs(url)).send()?;
+        let resp = self.http.get(self.abs(url)?).send()?;
         let final_url = resp.url().to_string();
         Ok((final_url, resp.text()?))
     }
 
-    fn abs(&self, url: &str) -> String {
-        if url.starts_with("http://") || url.starts_with("https://") {
+    /// Absolute URL on the Moodle site. Refuses any other host, because every
+    /// request carries the MoodleSession cookie.
+    fn abs(&self, url: &str) -> Result<String> {
+        Ok(if url.starts_with("http://") || url.starts_with("https://") {
+            let host = |u: &str| u.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).map(|h| h.to_ascii_lowercase());
+            if host(url) != host(&self.base) {
+                bail!("bukan alamat ITS Classroom, buka di browser: {url}");
+            }
             url.to_string()
         } else if url.starts_with('/') {
             format!("{}{}", self.base, url)
         } else {
             format!("{}/{}", self.base, url)
-        }
+        })
     }
 
     // ---------------------------------------------------------------- courses
@@ -919,7 +925,7 @@ impl Moodle {
 
     /// Open an activity URL: show HTML pages, save anything else to `download_dir`.
     pub fn open(&self, url: &str, download_dir: &Path) -> Result<Opened> {
-        let resp = self.http.get(self.abs(url)).send()?;
+        let resp = self.http.get(self.abs(url)?).send()?;
         let ctype = resp
             .headers()
             .get(CONTENT_TYPE)
@@ -943,7 +949,7 @@ impl Moodle {
 
     /// Submit a form (POST, urlencoded) and show where it lands.
     pub fn post_form(&self, action: &str, fields: &[(String, String)]) -> Result<Opened> {
-        let resp = self.http.post(self.abs(action)).form(fields).send()?;
+        let resp = self.http.post(self.abs(action)?).form(fields).send()?;
         if !resp.status().is_success() {
             bail!("HTTP {}", resp.status());
         }
@@ -958,7 +964,7 @@ impl Moodle {
     }
 
     pub fn download(&self, url: &str, download_dir: &Path) -> Result<PathBuf> {
-        let resp = self.http.get(self.abs(url)).send()?;
+        let resp = self.http.get(self.abs(url)?).send()?;
         if !resp.status().is_success() {
             bail!("download gagal: HTTP {}", resp.status());
         }
@@ -1190,5 +1196,24 @@ mod rich_tests {
         assert_eq!(titles[0], "Ketentuan");
         assert_eq!(titles[3], "Book Chapter — Computer Networks and The Internet");
         assert_eq!(titles[5], "Sup 1 — Computer Networks and The Internet · Bagaimana Internet Bekerja");
+    }
+}
+
+#[cfg(test)]
+impl Moodle {
+    pub fn offline_for_test(base: &str) -> Self {
+        Moodle { http: Client::new(), base: base.to_string(), sesskey: String::new(), user_id: None, user_name: String::new() }
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    #[test]
+    fn refuses_other_hosts() {
+        let m = super::Moodle::offline_for_test("https://classroom.its.ac.id");
+        assert!(m.abs("https://classroom.its.ac.id/mod/x").is_ok());
+        assert!(m.abs("/mod/x").is_ok());
+        assert!(m.abs("https://drive.google.com/x").is_err());
+        assert!(m.abs("https://classroom.its.ac.id.evil.com/x").is_err());
     }
 }

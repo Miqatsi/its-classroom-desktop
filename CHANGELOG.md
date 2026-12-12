@@ -1,0 +1,47 @@
+# Changelog
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
+
+## [Belum dirilis], branch `redesign-ui`
+
+### Ditambahkan
+- Desain ulang total: design system baru (font Inter, ikon Lucide, token warna gelap/terang), sidebar yang bisa diciutkan, topbar dengan back/forward, notifikasi toast.
+- Command palette `Ctrl+K` untuk navigasi, kursus, materi, deadline, perintah, dan pencarian.
+- Halaman login baru dengan panduan mengambil `MoodleSession`.
+- Dashboard: statistik, deadline berkelompok (Terlambat/Hari ini/Besok/Minggu ini/Nanti), "Apa yang baru", lanjutkan belajar.
+- Kursus: kartu dengan banner gradien, hero kursus dengan progres dan statistik.
+- Kalender: tampilan bulan dan agenda, panel detail per hari.
+- Quiz: kartu opsi besar, timer yang berdenyut saat waktu < 5 menit, rail navigasi soal.
+- Review: ring nilai, strip nomor soal yang bisa diklik, kotak pembahasan.
+- Bank soal: mode latihan dengan keyboard (`1`–`9`, `Enter`) dan layar hasil.
+- Isi **label** tampil lengkap beserta link, dan link label ikut dicari di `Ctrl+K`.
+- Isi **folder** tampil langsung di halaman kursus, dengan tombol "Unduh semua (zip)".
+- **Download otomatis** file materi baru di latar belakang (default setiap 1 jam, bisa diatur).
+- Ikon aplikasi, app_id `its-classroom`, dan file `its-classroom.desktop`.
+- Dokumentasi: README, ARCHITECTURE, DEVELOPMENT, SECURITY, dan mock server `tools/mock_moodle.py`.
+
+### Diubah
+- Toast lebih kecil, muncul di bawah tengah, dan tidak lagi menutupi tombol. Tidak ada toast untuk tandai selesai yang berhasil.
+- Link ke situs lain (Drive, SharePoint, dan sebagainya) selalu dibuka di browser.
+
+### Diperbaiki
+- Folder yang ditampilkan inline di web tidak bisa diklik.
+- Warna translucent yang tampak abu-abu di tema terang.
+- Tinggi kartu statistik yang tidak rata.
+
+### Keamanan
+- Request yang membawa cookie sekarang ditolak kalau alamatnya bukan host ITS Classroom.
+
+## [0.1.0] - 2026-12-12, branch `main`
+
+### Ditambahkan
+- Login dengan `MoodleSession`, dashboard deadline, daftar dan isi kursus.
+- Course overview (berjalan/berbintang), kalender, notifikasi, nilai.
+- Mengerjakan quiz dan mock exam di aplikasi, review quiz.
+- Sync offline, "apa yang baru", pengingat deadline desktop, pencarian global, bank soal.
+- Tandai selesai yang tersinkron ke ITS Classroom (dengan antrean offline).
+- Halaman kursus dua kolom, scroll 1,5× di mode soal.
+- Pengaturan (scroll, ukuran teks, dan lain-lain) dan `Ctrl+F`.
+
+### Diperbaiki
+- Pembahasan yang tampil dua kali di review.
