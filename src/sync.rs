@@ -64,8 +64,18 @@ pub fn sync_all(m: &Moodle, courses: &[Course], root: &Path, mut report: impl Fn
                 };
                 let dir = if a.module == "folder" { sdir.join(safe(&a.name)) } else { sdir.clone() };
                 for (key, url) in targets {
-                    if let Some(p) = manifest.files.get(&key) {
-                        if p.exists() {
+                    if let Some(p) = manifest.files.get(&key).cloned() {
+                        if p.is_file() {
+                            // already on disk; if it was opened from elsewhere, place a
+                            // copy in the course/section folder instead of downloading
+                            if !p.starts_with(&dir) {
+                                if let Some(name) = p.file_name() {
+                                    let target = dir.join(name);
+                                    if !target.exists() && std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(&p, &target).is_ok() {
+                                        manifest.files.insert(key.clone(), target);
+                                    }
+                                }
+                            }
                             skipped += 1;
                             continue;
                         }

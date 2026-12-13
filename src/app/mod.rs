@@ -837,6 +837,11 @@ impl App {
                     self.quiz = Some(q);
                     self.arrive(View::Quiz);
                 }
+                Msg::Opened(Ok(Opened::LocalFile(path))) => {
+                    // already on disk: just open it, no download and no toast
+                    self.error = None;
+                    let _ = open::that_detached(&path);
+                }
                 Msg::Opened(Ok(Opened::File(path))) | Msg::Downloaded(Ok(path)) => {
                     self.error = None;
                     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

@@ -2,6 +2,13 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Membuka file (misalnya dari folder) tidak lagi mengunduh ulang setiap kali diklik. File yang sudah ada di disk langsung dibuka, juga saat offline.
+- Unduhan dengan isi yang sama tidak lagi membuat salinan `nama (1).pdf`, `nama (2).pdf`. Salinan bernomor hanya dibuat kalau file di server berubah.
+- Sync offline menyalin file yang sudah pernah dibuka ke folder kursus/section-nya, tanpa mengunduh ulang.
+
 ## [0.2.0] - 2026-12-13
 
 ### Ditambahkan

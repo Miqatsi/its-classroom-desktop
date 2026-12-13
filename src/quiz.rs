@@ -639,7 +639,7 @@ mod mock_flow {
         let txt = format!("{:?}", review.blocks);
         assert!(txt.contains("10.00 out of 10.00"), "{txt}");
         // resource download
-        let Opened::File(path) = m.open("/mod/resource/view.php?id=12", &dir).unwrap() else { panic!() };
+        let (Opened::File(path) | Opened::LocalFile(path)) = m.open("/mod/resource/view.php?id=12", &dir).unwrap() else { panic!() };
         assert!(path.to_string_lossy().contains("RPS Matdis"));
     }
 }

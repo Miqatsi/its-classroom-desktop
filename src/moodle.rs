@@ -240,6 +240,8 @@ pub struct Page {
 pub enum Opened {
     Page(Page),
     File(PathBuf),
+    /// A file that was already on disk: opened without downloading again.
+    LocalFile(PathBuf),
     Quiz(crate::quiz::QuizAttempt),
     Review(crate::bank::ReviewPage),
     QuizInfo(crate::quiz::QuizInfo),
@@ -261,6 +263,48 @@ fn clean(s: &str) -> String {
 
 fn text_of(e: &ElementRef) -> String {
     clean(&e.text().collect::<String>())
+}
+
+fn same_content(path: &Path, bytes: &[u8]) -> bool {
+    std::fs::metadata(path).map(|m| m.len() == bytes.len() as u64).unwrap_or(false)
+        && std::fs::read(path).map(|b| b == bytes).unwrap_or(false)
+}
+
+/// Keys under which a downloaded file is remembered in the sync manifest:
+/// the URL itself, and `cm<id>` for a resource (the key sync uses).
+fn file_keys(url: &str) -> Vec<String> {
+    let mut keys = vec![url.to_string()];
+    if url.contains("/mod/resource/view.php") {
+        if let Some(c) = Regex::new(r"[?&]id=(\d+)").unwrap().captures(url) {
+            keys.push(format!("cm{}", &c[1]));
+        }
+    }
+    if !url.contains("pluginfile.php") && keys.len() == 1 {
+        return vec![]; // pages, quizzes, … are never cached
+    }
+    keys
+}
+
+/// A file from an earlier download or sync that still exists on disk.
+pub fn cached_file(url: &str) -> Option<PathBuf> {
+    let keys = file_keys(url);
+    if keys.is_empty() {
+        return None;
+    }
+    let m: crate::sync::Manifest = crate::store::load("sync_manifest.json");
+    keys.iter().find_map(|k| m.files.get(k)).filter(|p| p.is_file()).cloned()
+}
+
+pub fn remember_file(url: &str, path: &Path) {
+    let keys = file_keys(url);
+    if keys.is_empty() {
+        return;
+    }
+    let mut m: crate::sync::Manifest = crate::store::load("sync_manifest.json");
+    for k in keys {
+        m.files.insert(k, path.to_path_buf());
+    }
+    crate::store::save("sync_manifest.json", &m);
 }
 
 fn label_content<'a>(act: &ElementRef<'a>) -> Option<ElementRef<'a>> {
@@ -925,6 +969,9 @@ impl Moodle {
 
     /// Open an activity URL: show HTML pages, save anything else to `download_dir`.
     pub fn open(&self, url: &str, download_dir: &Path) -> Result<Opened> {
+        if let Some(p) = cached_file(url) {
+            return Ok(Opened::LocalFile(p));
+        }
         let resp = self.http.get(self.abs(url)?).send()?;
         let ctype = resp
             .headers()
@@ -943,7 +990,9 @@ impl Moodle {
             let html = resp.text()?;
             Ok(page_or_quiz(&final_url, &html))
         } else {
-            Ok(Opened::File(self.save(resp, download_dir)?))
+            let path = self.save(resp, download_dir)?;
+            remember_file(url, &path);
+            Ok(Opened::File(path))
         }
     }
 
@@ -984,17 +1033,23 @@ impl Moodle {
             });
         std::fs::create_dir_all(dir)?;
         let name = sanitize_filename(&name);
+        let bytes = resp.bytes()?;
+        let (stem, ext) = match name.rsplit_once('.') {
+            Some((s, e)) => (s.to_string(), format!(".{e}")),
+            None => (name.clone(), String::new()),
+        };
+        // Same name already there: reuse it when the content is identical, so
+        // opening a file twice never leaves "x (1).pdf", "x (2).pdf" behind.
+        // Only a changed file on the server gets a new numbered copy.
         let mut path = dir.join(&name);
         let mut i = 1;
         while path.exists() {
-            let (stem, ext) = match name.rsplit_once('.') {
-                Some((s, e)) => (s.to_string(), format!(".{e}")),
-                None => (name.clone(), String::new()),
-            };
+            if same_content(&path, &bytes) {
+                return Ok(path);
+            }
             path = dir.join(format!("{stem} ({i}){ext}"));
             i += 1;
         }
-        let bytes = resp.bytes()?;
         std::fs::write(&path, &bytes)?;
         Ok(path)
     }
@@ -1215,5 +1270,29 @@ mod host_tests {
         assert!(m.abs("/mod/x").is_ok());
         assert!(m.abs("https://drive.google.com/x").is_err());
         assert!(m.abs("https://classroom.its.ac.id.evil.com/x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod reuse_mock {
+    #[test]
+    #[ignore]
+    fn second_open_reuses_file() {
+        let base = std::env::var("MOCK_MOODLE").unwrap();
+        let m = super::Moodle::connect(&base, "good").unwrap();
+        let dir = std::env::temp_dir().join("its-reuse-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let url = "/mod/resource/view.php?id=12";
+        let first = match m.open(url, &dir).unwrap() {
+            super::Opened::File(p) | super::Opened::LocalFile(p) => p,
+            _ => panic!("not a file"),
+        };
+        // opened again: comes from disk, no new download
+        let super::Opened::LocalFile(second) = m.open(url, &dir).unwrap() else { panic!("downloaded again") };
+        assert_eq!(first, second);
+        // even when the manifest is lost, the same content is not stored twice
+        let p = m.download(url, &dir).unwrap();
+        assert_eq!(p, first);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     }
 }
