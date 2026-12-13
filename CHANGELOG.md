@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Diperbaiki
 - Ringkasan section (teks di bawah judul section, misalnya jadwal dan ketentuan EAS) sekarang tampil di halaman kursus, lengkap dengan link-nya.
+- Aplikasi membeku setelah ~10 menit (tidak bisa di-resize, minimize, atau ditutup): notifikasi desktop sekarang dikirim di thread terpisah, bukan di thread UI.
+
+### Ditambahkan
+- Watchdog: kalau UI macet lebih dari 5 detik, dicatat ke `~/.local/share/its-classroom/freeze.log` untuk diagnosis.
 
 ## [0.2.1] - 2026-12-13
 

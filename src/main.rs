@@ -10,6 +10,7 @@ mod bank;
 mod icons;
 mod find;
 mod theme;
+mod watchdog;
 
 fn cli_check() -> anyhow::Result<()> {
     // Usage: MOODLE_SESSION=... its-classroom --check [course_id]
@@ -64,6 +65,7 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    watchdog::start();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("ITS Classroom")

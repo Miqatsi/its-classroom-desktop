@@ -170,6 +170,14 @@ pub struct App {
 }
 
 /// Transient notification shown bottom-right.
+/// Show a desktop notification without blocking the UI: talking to the
+/// notification daemon over D-Bus can hang for many seconds.
+pub(crate) fn desktop_notify(summary: String, body: String) {
+    std::thread::spawn(move || {
+        let _ = notify_rust::Notification::new().appname("ITS Classroom").summary(&summary).body(&body).show();
+    });
+}
+
 #[derive(Clone)]
 struct Toast {
     id: u64,
@@ -502,11 +510,7 @@ impl App {
                         changed = true;
                         // when the 3h reminder fires, don't also fire the 24h one
                         self.notified.insert(format!("{}|{}|24", e.url, e.time));
-                        let _ = notify_rust::Notification::new()
-                            .appname("ITS Classroom")
-                            .summary(&format!("⏰ Deadline {label}: {}", e.name))
-                            .body(&format!("{}\n{} ({})", e.course, fmt_time(e.time), relative(e.time)))
-                            .show();
+                        desktop_notify(format!("⏰ Deadline {label}: {}", e.name), format!("{}\n{} ({})", e.course, fmt_time(e.time), relative(e.time)));
                     }
                     break;
                 }
@@ -682,6 +686,24 @@ impl App {
         self.go(v);
     }
 
+    fn view_phase(&self) -> &'static str {
+        match self.view {
+            View::Dashboard => "ui: dashboard",
+            View::Overview => "ui: kursus",
+            View::Course(_) => "ui: halaman kursus",
+            View::Calendar => "ui: kalender",
+            View::Notifications => "ui: notifikasi",
+            View::Grades => "ui: nilai",
+            View::Bank => "ui: bank soal",
+            View::Settings => "ui: pengaturan",
+            View::Search => "ui: pencarian",
+            View::Page => "ui: halaman",
+            View::Quiz => "ui: quiz",
+            View::QuizInfo => "ui: info quiz",
+            View::Review => "ui: review",
+        }
+    }
+
     fn sync_running(&self) -> bool {
         self.sync_status.as_deref().map(|s| !s.starts_with('✔') && !s.starts_with('⚠')).unwrap_or(false)
     }
@@ -789,7 +811,7 @@ impl App {
                         if ok && n_new > 0 {
                             self.toast_with(Tone::Success, "File baru diunduh otomatis", format!("{n_new} file baru dari kursusmu sudah tersimpan offline."), root);
                             if self.cfg.prefs.notify {
-                                let _ = notify_rust::Notification::new().summary("ITS Classroom").body(&format!("{n_new} file materi baru sudah diunduh otomatis.")).show();
+                                desktop_notify("ITS Classroom".into(), format!("{n_new} file materi baru sudah diunduh otomatis."));
                             }
                         }
                         continue;
@@ -886,8 +908,11 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::watchdog::frame_begin();
         self.now = ctx.input(|i| i.time);
+        crate::watchdog::phase("handle_messages");
         self.handle_messages(ctx);
+        crate::watchdog::phase("logic");
         // keep the saved zoom in step with egui's own Ctrl +/- zoom
         let z = ctx.zoom_factor();
         if (z - self.cfg.prefs.zoom).abs() > 0.001 {
@@ -917,10 +942,13 @@ impl eframe::App for App {
                 self.spawn(ctx, "", move || Msg::Upcoming(m.upcoming().map_err(|e| format!("{e:#}"))));
             }
         }
+        crate::watchdog::frame_end();
         ctx.request_repaint_after(std::time::Duration::from_secs(30));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::watchdog::frame_begin();
+        crate::watchdog::phase(self.view_phase());
         if self.moodle.is_none() {
             self.login_ui(ui);
         } else {
@@ -931,6 +959,8 @@ impl eframe::App for App {
             self.palette_ui(&ctx);
         }
         let ctx = ui.ctx().clone();
+        crate::watchdog::phase("toasts");
         self.toasts_ui(&ctx);
+        crate::watchdog::frame_end();
     }
 }

@@ -104,7 +104,7 @@ impl App {
             sep(ui);
             row(ui, "Coba notifikasi", "Kirim notifikasi uji ke desktop.", |ui| {
                 if th::btn(Some(ic::BELL), "Kirim uji").small().show(ui).clicked() {
-                    let _ = notify_rust::Notification::new().appname("ITS Classroom").summary("Notifikasi aktif").body("Pengingat deadline akan muncul seperti ini.").show();
+                    super::desktop_notify("Notifikasi aktif".into(), "Pengingat deadline akan muncul seperti ini.".into());
                 }
             });
         });
