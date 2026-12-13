@@ -2,7 +2,7 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [Belum dirilis]
+## [0.2.1] - 2026-12-13
 
 ### Diperbaiki
 - Membuka file (misalnya dari folder) tidak lagi mengunduh ulang setiap kali diklik. File yang sudah ada di disk langsung dibuka, juga saat offline.
