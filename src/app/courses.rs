@@ -332,7 +332,24 @@ impl App {
                                     th::badge(ui, &format!("{}  Minggu ini", ic::MAP_PIN), k.success);
                                 }
                             });
-                            if !s.summary.is_empty() {
+                            if !s.body.is_empty() {
+                                ui.add_space(8.0);
+                                egui::Frame::new()
+                                    .fill(alpha(k.accent, if k.dark { 0.06 } else { 0.04 }))
+                                    .stroke(Stroke::new(1.0, alpha(k.accent, 0.25)))
+                                    .corner_radius(CornerRadius::same(th::R_LG))
+                                    .inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 12 })
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal_top(|ui| {
+                                            ui.label(RichText::new(ic::INFO).size(16.0).color(k.accent_text));
+                                            ui.add_space(4.0);
+                                            if let Some(url) = rich_lines(ui, &s.body) {
+                                                link = Some(url);
+                                            }
+                                        });
+                                    });
+                            } else if !s.summary.is_empty() {
                                 ui.add_space(2.0);
                                 ui.add(egui::Label::new(RichText::new(&s.summary).color(k.text2)).wrap());
                             }

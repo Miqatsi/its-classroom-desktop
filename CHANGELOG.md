@@ -2,6 +2,11 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
+## [Belum dirilis]
+
+### Diperbaiki
+- Ringkasan section (teks di bawah judul section, misalnya jadwal dan ketentuan EAS) sekarang tampil di halaman kursus, lengkap dengan link-nya.
+
 ## [0.2.1] - 2026-12-13
 
 ### Diperbaiki

@@ -130,6 +130,8 @@ pub struct Event {
 pub struct Section {
     pub title: String,
     pub summary: String,
+    /// Section summary (text under the section title) with its links.
+    pub body: Vec<RichLine>,
     #[allow(dead_code)]
     pub current: bool,
     pub items: Vec<Activity>,
@@ -305,6 +307,37 @@ pub fn remember_file(url: &str, path: &Path) {
         m.files.insert(k, path.to_path_buf());
     }
     crate::store::save("sync_manifest.json", &m);
+}
+
+/// section number → summary for every section summary on a course page.
+pub fn section_summaries(doc: &Html, base: &str) -> std::collections::HashMap<i64, Vec<RichLine>> {
+    let re = Regex::new(r"(?:^|\s)section-(\d+)(?:\s|$)").unwrap();
+    let mut out = std::collections::HashMap::new();
+    for el in doc.select(&sel(".summary, .summarytext")) {
+        let mut number = None;
+        let mut in_activity = false;
+        for a in el.ancestors().filter_map(ElementRef::wrap) {
+            let v = a.value();
+            if v.name() == "li" && v.attr("class").unwrap_or("").split_whitespace().any(|c| c == "activity") {
+                in_activity = true;
+                break;
+            }
+            if number.is_none() {
+                number = v
+                    .attr("data-number")
+                    .or_else(|| v.attr("data-sectionnumber"))
+                    .and_then(|n| n.parse().ok())
+                    .or_else(|| v.attr("id").and_then(|i| re.captures(i)).and_then(|c| c[1].parse().ok()))
+                    .or_else(|| v.attr("aria-labelledby").and_then(|i| re.captures(i)).and_then(|c| c[1].parse().ok()));
+            }
+        }
+        let (Some(n), false) = (number, in_activity) else { continue };
+        let lines = parse_rich(&el, base);
+        if !lines.is_empty() {
+            out.entry(n).or_insert(lines);
+        }
+    }
+    out
 }
 
 fn label_content<'a>(act: &ElementRef<'a>) -> Option<ElementRef<'a>> {
@@ -756,12 +789,20 @@ impl Moodle {
                 Section {
                     title: clean(&html_unescape(s.get("title").and_then(|v| v.as_str()).unwrap_or(""))),
                     summary: String::new(),
+                    body: vec![],
                     current: s.get("current").and_then(|v| v.as_bool()).unwrap_or(false),
                     items,
                 },
             ));
         }
         sections.sort_by_key(|(n, _)| *n);
+        let numbers: Vec<i64> = sections.iter().map(|(n, _)| *n).collect();
+        let has_summary = state
+            .get("section")
+            .and_then(|s| s.as_array())
+            .into_iter()
+            .flatten()
+            .any(|s| s.get("hassummary").and_then(|v| v.as_bool()).unwrap_or(false));
         let mut sections: Vec<Section> = sections.into_iter().map(|(_, s)| s).collect();
         // The state JSON only has a label's (truncated) name, not its content:
         // read the course page once to get the label HTML with its links.
@@ -770,9 +811,17 @@ impl Moodle {
                 a.url = format!("{}/mod/{}/view.php?id={}", self.base.trim_end_matches('/'), a.module, a.id);
             }
         }
-        if sections.iter().flat_map(|s| &s.items).any(|a| a.module == "label" || a.module == "folder") {
+        if has_summary || sections.iter().flat_map(|s| &s.items).any(|a| a.module == "label" || a.module == "folder") {
             if let Ok((_, html)) = self.get_html(&format!("/course/view.php?id={course_id}")) {
-                let bodies = label_bodies(&Html::parse_document(&html), &self.base);
+                let doc = Html::parse_document(&html);
+                let summaries = section_summaries(&doc, &self.base);
+                for (sec, n) in sections.iter_mut().zip(&numbers) {
+                    if let Some(b) = summaries.get(n) {
+                        sec.summary = b.iter().map(|l| l.text()).collect::<Vec<_>>().join("\n");
+                        sec.body = b.clone();
+                    }
+                }
+                let bodies = label_bodies(&doc, &self.base);
                 for a in sections.iter_mut().flat_map(|s| s.items.iter_mut()) {
                     if let Some(b) = bodies.get(&a.id) {
                         a.body = b.clone();
@@ -795,7 +844,11 @@ impl Moodle {
                 .next()
                 .map(|e| text_of(&e))
                 .unwrap_or_default();
-            let summary = sec.select(&sel(".summary, .summarytext")).next().map(|e| text_of(&e)).unwrap_or_default();
+            let summary_el = sec
+                .select(&sel(".summary, .summarytext"))
+                .find(|e| !e.ancestors().filter_map(ElementRef::wrap).any(|a| a.value().name() == "li" && a.value().attr("class").unwrap_or("").contains("activity")));
+            let body = summary_el.map(|e| parse_rich(&e, &self.base)).unwrap_or_default();
+            let summary = summary_el.map(|e| text_of(&e)).unwrap_or_default();
             let mut items = vec![];
             for act in sec.select(&sel("li.activity")) {
                 let class = act.value().attr("class").unwrap_or("");
@@ -836,7 +889,7 @@ impl Moodle {
                 items.push(Activity { id, name, module, url, completed, body });
             }
             let current = sec.value().attr("class").unwrap_or("").split_whitespace().any(|c| c == "current");
-            out.push(Section { title, summary, current, items });
+            out.push(Section { title, summary, body, current, items });
         }
         Ok(out)
     }
@@ -1258,6 +1311,22 @@ mod rich_tests {
 impl Moodle {
     pub fn offline_for_test(base: &str) -> Self {
         Moodle { http: Client::new(), base: base.to_string(), sesskey: String::new(), user_id: None, user_name: String::new() }
+    }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    #[test]
+    fn remui_section_summary() {
+        let html = r##"<li id="section-14" class="section"><div class="content card-block" aria-labelledby="section-14 .sectionname a:not(.quickeditlink)">
+<div class="course-section-summary-wrapper"><h3 class="sectionname"><a href="#sectionwrapper-14">Section 14</a></h3>
+<div class="summary card-text"><div class="no-overflow"><p>EAS hari Senin, 14 Desember 2026 jam 15.30 WIB di IF108.</p>
+<p><a class="autolink" title="materi">Materi</a>:&nbsp;</p><p>1. Adversarial Search</p><p>2. CSP</p><p></p></div></div></div>
+<ul class="section" data-for="cmlist"><li class="activity folder modtype_folder" id="module-429056" data-id="429056"><div class="summary">not me</div></li></ul></div></li>"##;
+        let doc = scraper::Html::parse_document(html);
+        let m = super::section_summaries(&doc, "https://classroom.its.ac.id");
+        let texts: Vec<String> = m[&14].iter().map(|l| l.text()).collect();
+        assert_eq!(texts, vec!["EAS hari Senin, 14 Desember 2026 jam 15.30 WIB di IF108.", "Materi:", "1. Adversarial Search", "2. CSP"]);
     }
 }
 
