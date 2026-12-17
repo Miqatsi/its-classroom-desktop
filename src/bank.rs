@@ -202,7 +202,14 @@ fn label_text(doc: &Html, input: &ElementRef) -> String {
         .or_else(|| input.parent().and_then(ElementRef::wrap));
     match el {
         Some(l) if l.select(&sel("pre, code")).next().is_some() => rich_text(&l),
-        Some(l) => clean(&rich_text(&l)),
+        Some(l) => {
+            let t = clean(&rich_text(&l));
+            // keep the "a. " numbering, unwrap a literal <p> after it
+            match t.split_once(". ") {
+                Some((n, rest)) if n.len() <= 3 => format!("{n}. {}", crate::quiz::strip_literal_p(rest)),
+                _ => crate::quiz::strip_literal_p(&t),
+            }
+        }
         None => String::new(),
     }
 }
@@ -397,3 +404,29 @@ mod dedup_tests {
         assert_eq!(super::dedup_feedback(vec![format!("{a}\n{a}")]), a);
     }
 }
+
+#[cfg(test)]
+mod hidden_marks {
+    #[test]
+    fn showall_url() {
+        use crate::moodle::review_showall;
+        assert_eq!(review_showall("https://h/mod/quiz/review.php?attempt=1&cmid=2").unwrap(), "https://h/mod/quiz/review.php?attempt=1&cmid=2&showall=1");
+        assert_eq!(review_showall("/mod/quiz/review.php?attempt=1#q3").unwrap(), "/mod/quiz/review.php?attempt=1&showall=1#q3");
+        assert!(review_showall("/mod/quiz/review.php?attempt=1&showall=1").is_none());
+        assert!(review_showall("/mod/quiz/view.php?id=1").is_none());
+    }
+
+    #[test]
+    fn complete_state_and_literal_p() {
+        // Marks hidden in review: state "Complete", no correct/incorrect, text typed as literal <p>.
+        let q = |n: u32, chk: bool| format!(r#"<div id="question-9-{n}" class="que multichoice deferredfeedback complete"><div class="info"><h3 class="no">Question <span class="qno">{n}</span></h3><div class="state">Complete</div></div><div class="content"><div class="formulation"><div class="qtext"><div class="clearfix">&lt;p&gt;Soal {n}?&lt;/p&gt;</div></div><div class="answer"><div class="r0"><input type="radio" disabled id="q{n}a0" {c}><div id="q{n}a0_label"><span class="answernumber">a. </span><div>&lt;p&gt;Satu&lt;/p&gt;</div></div></div><div class="r1"><input type="radio" disabled id="q{n}a1"><div id="q{n}a1_label"><span class="answernumber">b. </span><div>Dua</div></div></div></div></div></div></div>"#, c = if chk { "checked=\"checked\"" } else { "" });
+        let html = format!("<html><head><title>Quiz 1: Attempt review | myITS Classroom</title></head><body><table class=\"generaltable quizreviewsummary\"><tr><th>Status</th><td>Finished</td></tr></table><form>{}{}{}</form></body></html>", q(1, true), q(2, true), q(3, false));
+        let r = super::parse_review_page("u", &html);
+        assert_eq!(r.questions.len(), 3);
+        assert!(r.questions.iter().all(|q| q.outcome.is_empty()));
+        assert_eq!(r.questions.iter().filter(|q| !q.chosen.is_empty()).count(), 2);
+        assert_eq!(r.questions[0].segments, vec![(false, "Soal 1?".to_string())]);
+        assert_eq!(r.questions[0].options[0], "a. Satu");
+    }
+}
+

@@ -163,6 +163,7 @@ pub fn segments(el: &ElementRef) -> Vec<(bool, String)> {
         }
     }
     fn push_prose(out: &mut Vec<(bool, String)>, t: String) {
+        let t = strip_literal_p(&t);
         if let Some((false, last)) = out.last_mut() {
             last.push('\n');
             last.push_str(&t);
@@ -173,6 +174,20 @@ pub fn segments(el: &ElementRef) -> Vec<(bool, String)> {
     let mut out = vec![];
     walk(el, &mut out);
     out
+}
+
+/// Some question authors type HTML into a plain-text field, so Moodle shows
+/// a literal `<p>…</p>` around the text. Drop that outer wrapper only.
+pub fn strip_literal_p(t: &str) -> String {
+    let s = t.trim();
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("<p>") && lower.ends_with("</p>") && s.len() >= 7 {
+        let inner = s[3..s.len() - 4].trim();
+        if !inner.to_ascii_lowercase().contains("<p>") {
+            return inner.to_string();
+        }
+    }
+    t.to_string()
 }
 
 pub fn is_attempt_url(url: &str) -> bool {

@@ -1025,6 +1025,9 @@ impl Moodle {
         if let Some(p) = cached_file(url) {
             return Ok(Opened::LocalFile(p));
         }
+        // A review link opens on its first page only (often one question);
+        // ask for every question on one page instead.
+        let url = &review_showall(url).unwrap_or_else(|| url.to_string());
         let resp = self.http.get(self.abs(url)?).send()?;
         let ctype = resp
             .headers()
@@ -1056,6 +1059,11 @@ impl Moodle {
             bail!("HTTP {}", resp.status());
         }
         let final_url = resp.url().to_string();
+        if let Some(all) = review_showall(&final_url) {
+            // e.g. "Finish attempt" lands on a paged review: load it whole.
+            let (u, html) = self.get_html(&all)?;
+            return Ok(page_or_quiz(&u, &html));
+        }
         let html = resp.text()?;
         Ok(page_or_quiz(&final_url, &html))
     }
@@ -1138,6 +1146,19 @@ fn filename_from_disposition(v: &str) -> Option<String> {
         return Some(rest.to_string());
     }
     None
+}
+
+/// `review.php` without `showall=1` → the same URL with it (None otherwise).
+pub fn review_showall(url: &str) -> Option<String> {
+    if !url.contains("/mod/quiz/review.php") || url.contains("showall=") {
+        return None;
+    }
+    let (base, frag) = match url.split_once('#') {
+        Some((b, f)) => (b, format!("#{f}")),
+        None => (url, String::new()),
+    };
+    let sep = if base.contains('?') { '&' } else { '?' };
+    Some(format!("{base}{sep}showall=1{frag}"))
 }
 
 fn page_or_quiz(url: &str, html: &str) -> Opened {

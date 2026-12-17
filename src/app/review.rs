@@ -35,6 +35,7 @@ impl App {
         let n_ok = r.questions.iter().filter(|q| q.outcome == "correct").count();
         let n_bad = r.questions.iter().filter(|q| q.outcome == "incorrect" || q.outcome == "partiallycorrect").count();
         let n_total = r.questions.len();
+        let n_answered = r.questions.iter().filter(|q| !q.chosen.is_empty() || !q.other_answer.trim().is_empty()).count();
         let mut save = false;
 
         // ── hero
@@ -42,9 +43,17 @@ impl App {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 let grade = r.summary.iter().find(|(k, _)| k.to_lowercase().contains("grade") || k.to_lowercase().contains("nilai")).map(|(_, v)| v.clone());
-                let frac = grade.as_deref().and_then(th::parse_grade).map(|(v, m)| if m > 0.0 { v / m } else { 0.0 }).unwrap_or(if n_total > 0 { n_ok as f64 / n_total as f64 } else { 0.0 });
-                let c = th::grade_color(&k, frac);
-                th::ring(ui, frac as f32, 112.0, 10.0, c, &format!("{:.0}%", frac * 100.0), "nilai");
+                // Quizzes can hide marks in review: then the page has no grade and
+                // no correct/incorrect state, and a 0% would be misleading.
+                let graded = grade.is_some() || n_ok + n_bad > 0;
+                if graded {
+                    let frac = grade.as_deref().and_then(th::parse_grade).map(|(v, m)| if m > 0.0 { v / m } else { 0.0 }).unwrap_or(if n_total > 0 { n_ok as f64 / n_total as f64 } else { 0.0 });
+                    let c = th::grade_color(&k, frac);
+                    th::ring(ui, frac as f32, 112.0, 10.0, c, &format!("{:.0}%", frac * 100.0), "nilai");
+                } else {
+                    let frac = if n_total > 0 { n_answered as f32 / n_total as f32 } else { 0.0 };
+                    th::ring(ui, frac, 112.0, 10.0, k.accent, &format!("{n_answered}/{n_total}"), "dijawab");
+                }
                 ui.add_space(14.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
@@ -53,8 +62,12 @@ impl App {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 26.0;
-                        big_stat(ui, &k, &n_ok.to_string(), "Benar", k.success);
-                        big_stat(ui, &k, &n_bad.to_string(), "Salah", k.danger);
+                        if graded {
+                            big_stat(ui, &k, &n_ok.to_string(), "Benar", k.success);
+                            big_stat(ui, &k, &n_bad.to_string(), "Salah", k.danger);
+                        } else {
+                            big_stat(ui, &k, &n_answered.to_string(), "Dijawab", k.accent);
+                        }
                         big_stat(ui, &k, &n_total.to_string(), "Soal", k.text);
                         for (key, v) in &r.summary {
                             let l = key.to_lowercase();
@@ -110,7 +123,7 @@ impl App {
             if th::chip(ui, !self.review_wrong_only, &format!("Semua soal ({n_total})")).clicked() {
                 self.review_wrong_only = false;
             }
-            if th::chip(ui, self.review_wrong_only, &format!("Salah saja ({n_bad})")).clicked() {
+            if n_ok + n_bad > 0 && th::chip(ui, self.review_wrong_only, &format!("Salah saja ({n_bad})")).clicked() {
                 self.review_wrong_only = true;
             }
             ui.add_space(12.0);
