@@ -414,6 +414,8 @@ mod hidden_marks {
         assert_eq!(review_showall("/mod/quiz/review.php?attempt=1#q3").unwrap(), "/mod/quiz/review.php?attempt=1&showall=1#q3");
         assert!(review_showall("/mod/quiz/review.php?attempt=1&showall=1").is_none());
         assert!(review_showall("/mod/quiz/view.php?id=1").is_none());
+        // a form action without attempt must stay untouched (attempt comes in POST)
+        assert!(review_showall("https://h/mod/quiz/review.php").is_none());
     }
 
     #[test]

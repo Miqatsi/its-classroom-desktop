@@ -37,6 +37,7 @@ impl App {
         let n_total = r.questions.len();
         let n_answered = r.questions.iter().filter(|q| !q.chosen.is_empty() || !q.other_answer.trim().is_empty()).count();
         let mut save = false;
+        let mut export = false;
 
         // ── hero
         th::card(ui).inner_margin(Margin::same(24)).show(ui, |ui| {
@@ -81,6 +82,9 @@ impl App {
                         if !r.bank.is_empty() && th::btn(Some(ic::BRAIN), "Simpan ke bank soal").primary().small().show(ui).clicked() {
                             save = true;
                         }
+                        if th::btn(Some(ic::FILE_DOWN), "Export PDF").small().show(ui).on_hover_text("Simpan review ini sebagai PDF di folder unduhan").clicked() {
+                            export = true;
+                        }
                         if th::btn(Some(ic::EXTERNAL_LINK), "Buka di web").small().show(ui).clicked() {
                             let _ = open::that_detached(&r.url);
                         }
@@ -111,6 +115,15 @@ impl App {
                 });
             }
         });
+        if export {
+            let dir = self.cfg.download_dir();
+            let opts = crate::pdf::ExportOpts { show_chosen: true, wrong_only: self.review_wrong_only };
+            let page = r.clone();
+            let ctx = ui.ctx().clone();
+            self.spawn(&ctx, "Membuat PDF…", move || {
+                super::Msg::Downloaded(crate::pdf::export_review(&page, &dir, opts).map_err(|e| format!("{e:#}")))
+            });
+        }
         if save {
             let added = self.bank.merge(r.bank.clone());
             self.bank.save();

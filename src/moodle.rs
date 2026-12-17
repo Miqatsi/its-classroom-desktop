@@ -1054,12 +1054,19 @@ impl Moodle {
 
     /// Submit a form (POST, urlencoded) and show where it lands.
     pub fn post_form(&self, action: &str, fields: &[(String, String)]) -> Result<Opened> {
-        let resp = self.http.post(self.abs(action)?).form(fields).send()?;
+        // Review buttons are forms that POST attempt/cmid to review.php: ask for all
+        // questions in the same request (Moodle reads showall from POST too).
+        let mut fields = fields.to_vec();
+        if action.contains("/mod/quiz/review.php") && !fields.iter().any(|(n, _)| n == "showall") {
+            fields.push(("showall".into(), "1".into()));
+        }
+        let resp = self.http.post(self.abs(action)?).form(&fields).send()?;
         if !resp.status().is_success() {
             bail!("HTTP {}", resp.status());
         }
         let final_url = resp.url().to_string();
-        if let Some(all) = review_showall(&final_url) {
+        // Only re-fetch when the landing URL itself names the attempt.
+        if let Some(all) = review_showall(&final_url).filter(|u| u.contains("attempt=")) {
             // e.g. "Finish attempt" lands on a paged review: load it whole.
             let (u, html) = self.get_html(&all)?;
             return Ok(page_or_quiz(&u, &html));
@@ -1150,7 +1157,7 @@ fn filename_from_disposition(v: &str) -> Option<String> {
 
 /// `review.php` without `showall=1` → the same URL with it (None otherwise).
 pub fn review_showall(url: &str) -> Option<String> {
-    if !url.contains("/mod/quiz/review.php") || url.contains("showall=") {
+    if !url.contains("/mod/quiz/review.php") || url.contains("showall=") || !url.contains("attempt=") {
         return None;
     }
     let (base, frag) = match url.split_once('#') {

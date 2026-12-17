@@ -4,15 +4,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ## [Belum dirilis]
 
+### Ditambahkan
+- Export PDF di halaman Review kuis: soal, pilihan, jawaban kamu, kunci, dan feedback disimpan ke folder unduhan (ikut filter "Salah saja" kalau aktif).
+- Watchdog: kalau UI macet lebih dari 5 detik, dicatat ke `~/.local/share/its-classroom/freeze.log` untuk diagnosis.
+
 ### Diperbaiki
 - Ringkasan section (teks di bawah judul section, misalnya jadwal dan ketentuan EAS) sekarang tampil di halaman kursus, lengkap dengan link-nya.
 - Aplikasi membeku setelah ~10 menit (tidak bisa di-resize, minimize, atau ditutup): notifikasi desktop sekarang dikirim di thread terpisah, bukan di thread UI.
-- Review kuis hanya menampilkan 1 soal: link review sekarang selalu dibuka dengan semua soal dalam satu halaman (`showall=1`).
+- Review kuis hanya menampilkan 1 soal: link review sekarang selalu dibuka dengan semua soal dalam satu halaman (`showall=1`), termasuk review yang dibuka lewat tombol form.
 - Review kuis yang nilainya disembunyikan dosen tidak lagi tampil sebagai 0%: yang ditampilkan jumlah soal yang dijawab.
 - Teks soal dan pilihan yang dibungkus `<p>…</p>` secara literal sekarang ditampilkan bersih.
-
-### Ditambahkan
-- Watchdog: kalau UI macet lebih dari 5 detik, dicatat ke `~/.local/share/its-classroom/freeze.log` untuk diagnosis.
 
 ## [0.2.1] - 2026-12-13
 

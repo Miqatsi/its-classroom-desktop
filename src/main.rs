@@ -7,6 +7,7 @@ mod quiz;
 mod store;
 mod sync;
 mod bank;
+mod pdf;
 mod icons;
 mod find;
 mod theme;
